@@ -1122,7 +1122,7 @@
         btn.disabled = true;
         btn.textContent = 'Đang xóa...';
         try {
-          const { data, error: fnErr } = await supabaseClient.functions.invoke('admin-create-user', {
+          const { data, error: fnErr } = await supabaseClient.functions.invoke('hyper-endpoint', {
             body: { action: 'delete_user', user_id: user.id }
           });
           if (fnErr) {
@@ -1230,7 +1230,7 @@
               const { error: pwErr } = await supabaseClient.auth.updateUser({ password: newPassword });
               if (pwErr) throw pwErr;
             } else {
-              const { data, error: fnErr } = await supabaseClient.functions.invoke('admin-create-user', {
+              const { data, error: fnErr } = await supabaseClient.functions.invoke('hyper-endpoint', {
                 body: { action: 'update_password', user_id: user.id, password: newPassword }
               });
               if (fnErr) {
@@ -2114,7 +2114,7 @@
       $('#form-admin-create')?.addEventListener('submit', async (e) => {
         e.preventDefault();
         try {
-          const { data, error } = await supabaseClient.functions.invoke('admin-create-user', {
+          const { data, error } = await supabaseClient.functions.invoke('hyper-endpoint', {
             body: {
               full_name: $('#cu-name').value.trim(),
               email: $('#cu-email').value.trim().toLowerCase(),
