@@ -678,7 +678,7 @@
                         ${Object.entries(ROLE_LABELS).map(([k, v]) => `<option value="${k}" ${u.role === k ? 'selected' : ''}>${v}</option>`).join('')}
                       </select>
                       <button data-edit-user="${u.id}" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100">Sửa</button>
-                      ${self ? '' : `<button data-toggle-user="${u.id}" data-next="${u.is_active ? 'false' : 'true'}" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border ${u.is_active ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-emerald-50 text-emerald-800 border-emerald-200'}">${u.is_active ? 'Khóa TK' : 'Mở khóa'}</button>`}
+                      ${self ? '' : `<button data-toggle-user="${u.id}" data-next="${u.is_active ? 'false' : 'true'}" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border ${u.is_active ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-emerald-50 text-emerald-800 border-emerald-200'}">${u.is_active ? 'Khóa TK' : 'Mở khóa'}</button><button data-delete-user="${u.id}" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100">Xóa</button>`}
                     </div>
                   </div>
                 `;
@@ -1095,6 +1095,53 @@
           showToast(`Đã từ chối phiếu ở Cấp ${lv}.`, 'warning');
           await refreshAll();
         } catch (err) {
+          showToast(formatErr(err), 'error');
+        }
+      });
+    }
+
+    function openDeleteUserModal(user) {
+      if (!user || user.id === state.profile.id) return;
+      const m = document.createElement('div');
+      m.className = 'fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop';
+      m.innerHTML = `
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md p-5 space-y-3">
+          <h3 class="text-base font-bold text-rose-700">Xác nhận xóa tài khoản</h3>
+          <p class="text-xs sm:text-sm text-slate-700">Bạn có chắc muốn xóa vĩnh viễn tài khoản <strong>${esc(user.full_name)}</strong> (<span class="font-mono text-xs">${esc(user.email)}</span>)?</p>
+          <div class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">Nếu tài khoản này đã từng tạo/duyệt phiếu yêu cầu, hệ thống sẽ không cho xóa để bảo toàn lịch sử — khi đó bạn hãy dùng nút <strong>Khóa TK</strong>.</div>
+          <div class="flex justify-end gap-2 pt-1">
+            <button type="button" id="md-cancel" class="px-3 py-2 text-xs font-semibold text-slate-600">Hủy</button>
+            <button type="button" id="md-confirm" class="px-4 py-2 text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white rounded-xl">Xác nhận xóa</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(m);
+      m.querySelector('#md-cancel').addEventListener('click', () => m.remove());
+      m.querySelector('#md-confirm').addEventListener('click', async () => {
+        const btn = m.querySelector('#md-confirm');
+        btn.disabled = true;
+        btn.textContent = 'Đang xóa...';
+        try {
+          const { data, error: fnErr } = await supabaseClient.functions.invoke('admin-create-user', {
+            body: { action: 'delete_user', user_id: user.id }
+          });
+          if (fnErr) {
+            let detail = fnErr.message;
+            try {
+              if (fnErr.context && typeof fnErr.context.json === 'function') {
+                const j = await fnErr.context.json();
+                if (j && j.error) detail = j.error;
+              }
+            } catch (_) {}
+            throw new Error(detail);
+          }
+          if (data?.error) throw new Error(data.error);
+          m.remove();
+          showToast(`Đã xóa tài khoản ${user.full_name}!`, 'success');
+          await refreshAll();
+        } catch (err) {
+          btn.disabled = false;
+          btn.textContent = 'Xác nhận xóa';
           showToast(formatErr(err), 'error');
         }
       });
@@ -2102,6 +2149,10 @@
       document.querySelectorAll('[data-edit-user]').forEach(b => b.addEventListener('click', () => {
         const u = state.users.find(x => x.id === b.dataset.editUser);
         if (u) openEditUserModal(u);
+      }));
+      document.querySelectorAll('[data-delete-user]').forEach(b => b.addEventListener('click', () => {
+        const u = state.users.find(x => x.id === b.dataset.deleteUser);
+        if (u) openDeleteUserModal(u);
       }));
       document.querySelectorAll('[data-toggle-user]').forEach(b => b.addEventListener('click', async () => {
         try {
