@@ -333,6 +333,7 @@
             await supabaseClient.auth.signOut();
             throw new Error('Tài khoản này đã bị khóa. Liên hệ Admin để mở lại.');
           }
+          touchIdleActivity(true);
           state.profile = profile;
           routeByRole(profile.role);
           startRealtime();
@@ -2047,6 +2048,7 @@
       $('#btn-refresh')?.addEventListener('click', () => refreshAll());
       $('#btn-logout')?.addEventListener('click', async () => {
         stopRealtime();
+        try { localStorage.removeItem(IDLE_KEY); } catch (e) {}
         await supabaseClient.auth.signOut();
         state.profile = null;
         state.bannerDismissed = false;
@@ -2171,6 +2173,52 @@
       }));
     }
 
+
+    // === BẢO MẬT MỤC 5: Tự động đăng xuất sau 20 phút không thao tác ===
+    const IDLE_TIMEOUT_MS = 20 * 60 * 1000;
+    const IDLE_KEY = 'kvt_cpbt_last_active';
+    let _lastIdleWrite = 0;
+
+    function touchIdleActivity(force = false) {
+      const now = Date.now();
+      if (!force && now - _lastIdleWrite < 5000) return;
+      _lastIdleWrite = now;
+      try { localStorage.setItem(IDLE_KEY, String(now)); } catch (e) {}
+    }
+
+    function isIdleExpired() {
+      try {
+        const last = Number(localStorage.getItem(IDLE_KEY) || '0');
+        return last > 0 && (Date.now() - last) >= IDLE_TIMEOUT_MS;
+      } catch (e) { return false; }
+    }
+
+    async function enforceIdleLogout() {
+      if (!state.profile || !isIdleExpired()) return false;
+      try { stopRealtime(); } catch (e) {}
+      try { await supabaseClient.auth.signOut(); } catch (e) {}
+      try { localStorage.removeItem(IDLE_KEY); } catch (e) {}
+      state.profile = null;
+      state.bannerDismissed = false;
+      state.loginReminderShown = false;
+      state.readNotifIds = new Set();
+      renderLogin();
+      showToast('Đã tự đăng xuất sau 20 phút không thao tác để bảo mật.', 'warning');
+      return true;
+    }
+
+    ['click', 'touchstart', 'keydown', 'scroll', 'input'].forEach((evt) => {
+      window.addEventListener(evt, () => {
+        if (state.profile) touchIdleActivity();
+      }, { passive: true });
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && state.profile) enforceIdleLogout();
+    });
+    setInterval(() => {
+      if (state.profile) enforceIdleLogout();
+    }, 30000);
+
     window.addEventListener('DOMContentLoaded', async () => {
       if (!initSupabaseClient()) { renderSetup(); return; }
       try {
@@ -2178,6 +2226,14 @@
         if (session?.user) {
           const { data: profile } = await supabaseClient.from('profiles').select('*').eq('id', session.user.id).single();
           if (profile && profile.is_active) {
+            if (isIdleExpired()) {
+              await supabaseClient.auth.signOut();
+              try { localStorage.removeItem(IDLE_KEY); } catch (e) {}
+              renderLogin();
+              showToast('Phiên trước đã hết hạn do quá 20 phút không thao tác.', 'warning');
+              return;
+            }
+            touchIdleActivity(true);
             state.profile = profile;
             routeByRole(profile.role);
             startRealtime();
