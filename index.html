@@ -2174,8 +2174,8 @@
     }
 
 
-    // === BẢO MẬT MỤC 5: Tự động đăng xuất sau 20 phút không thao tác ===
-    const IDLE_TIMEOUT_MS = 20 * 60 * 1000;
+    // === BẢO MẬT MỤC 5: Tự động đăng xuất sau 30 phút không thao tác ===
+    const IDLE_TIMEOUT_MS = 30 * 60 * 1000;
     const IDLE_KEY = 'kvt_cpbt_last_active';
     let _lastIdleWrite = 0;
 
@@ -2203,7 +2203,7 @@
       state.loginReminderShown = false;
       state.readNotifIds = new Set();
       renderLogin();
-      showToast('Đã tự đăng xuất sau 20 phút không thao tác để bảo mật.', 'warning');
+      showToast('Đã tự đăng xuất sau 30 phút không thao tác để bảo mật.', 'warning');
       return true;
     }
 
@@ -2230,7 +2230,7 @@
               await supabaseClient.auth.signOut();
               try { localStorage.removeItem(IDLE_KEY); } catch (e) {}
               renderLogin();
-              showToast('Phiên trước đã hết hạn do quá 20 phút không thao tác.', 'warning');
+              showToast('Phiên trước đã hết hạn do quá 30 phút không thao tác.', 'warning');
               return;
             }
             touchIdleActivity(true);
